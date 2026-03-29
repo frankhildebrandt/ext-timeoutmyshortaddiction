@@ -37,8 +37,43 @@ function invalidateExtensionContext() {
   }
 }
 
-async function sendRuntimeMessage(message) {
+function ensureRuntimeContext() {
   if (!extensionContextValid) {
+    return false;
+  }
+
+  try {
+    if (!runtimeApi?.runtime?.id) {
+      invalidateExtensionContext();
+      return false;
+    }
+  } catch (error) {
+    if (isExpectedRuntimeDisconnect(error)) {
+      invalidateExtensionContext();
+      return false;
+    }
+
+    throw error;
+  }
+
+  return true;
+}
+
+async function runSafely(task) {
+  try {
+    return await task();
+  } catch (error) {
+    if (isExpectedRuntimeDisconnect(error)) {
+      invalidateExtensionContext();
+      return null;
+    }
+
+    throw error;
+  }
+}
+
+async function sendRuntimeMessage(message) {
+  if (!ensureRuntimeContext()) {
     return null;
   }
 
@@ -239,7 +274,7 @@ function scheduleBlockRefresh(expiresAt) {
 
   const delay = Math.max(250, expiresAt - Date.now() + 250);
   blockRefreshTimeout = window.setTimeout(() => {
-    void refreshProtectionState();
+    void runSafely(() => refreshProtectionState());
   }, delay);
 }
 
@@ -307,7 +342,7 @@ function installShortNavigationGuard() {
       event.preventDefault();
       event.stopPropagation();
 
-      void (async () => {
+      void runSafely(async () => {
         const container = findClosestShortsContainer(link);
         const channelUrls = collectChannelUrls(container || link.parentElement || document);
         const policy = await getPolicy(channelUrls, false);
@@ -321,7 +356,7 @@ function installShortNavigationGuard() {
         }
 
         openAllowedShort(link, event);
-      })();
+      });
     },
     true
   );
@@ -419,9 +454,9 @@ async function syncDoomscrollState() {
 function startDoomscrollHeartbeat() {
   stopDoomscrollHeartbeat();
   doomscrollTimer = window.setInterval(() => {
-    void syncDoomscrollState();
+    void runSafely(() => syncDoomscrollState());
   }, DOOMSCROLL_HEARTBEAT_INTERVAL_MS);
-  void syncDoomscrollState();
+  void runSafely(() => syncDoomscrollState());
 }
 
 function stopDoomscrollHeartbeat() {
@@ -471,9 +506,9 @@ async function sendHeartbeat() {
 function startHeartbeat() {
   stopHeartbeat();
   heartbeatTimer = window.setInterval(() => {
-    void sendHeartbeat();
+    void runSafely(() => sendHeartbeat());
   }, HEARTBEAT_INTERVAL_MS);
-  void sendHeartbeat();
+  void runSafely(() => sendHeartbeat());
 }
 
 function stopHeartbeat() {
@@ -495,7 +530,7 @@ function watchDomChanges() {
       return;
     }
 
-    void applyShortsVisibility();
+    void runSafely(() => applyShortsVisibility());
   });
 
   mutationObserver.observe(document.documentElement, {
@@ -511,10 +546,10 @@ function refreshPageMode() {
 
   if (!isYouTubeHomepage(location.href)) {
     lastHomepageInteractionAt = 0;
-    void syncDoomscrollState();
+    void runSafely(() => syncDoomscrollState());
   }
 
-  void refreshProtectionState();
+  void runSafely(() => refreshProtectionState());
 
   if (isShortsUrl(location.href)) {
     startHeartbeat();
@@ -542,7 +577,7 @@ window.addEventListener('popstate', () => {
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) {
     lastHomepageInteractionAt = 0;
-    void syncDoomscrollState();
+    void runSafely(() => syncDoomscrollState());
     stopHeartbeat();
     stopDoomscrollHeartbeat();
     return;
@@ -607,20 +642,31 @@ document.addEventListener(
   true
 );
 
-runtimeApi.storage.onChanged.addListener((changes, areaName) => {
-  if (!extensionContextValid) {
+window.addEventListener('unhandledrejection', (event) => {
+  if (!isExpectedRuntimeDisconnect(event.reason)) {
     return;
   }
 
-  if (areaName !== 'local') {
-    return;
-  }
-
-  if (changes[STORAGE_KEYS.doomscroll] || changes[STORAGE_KEYS.settings]) {
-    void refreshPageMode();
-  }
+  invalidateExtensionContext();
+  event.preventDefault();
 });
+
+if (ensureRuntimeContext()) {
+  runtimeApi.storage.onChanged.addListener((changes, areaName) => {
+    if (!extensionContextValid) {
+      return;
+    }
+
+    if (areaName !== 'local') {
+      return;
+    }
+
+    if (changes[STORAGE_KEYS.doomscroll] || changes[STORAGE_KEYS.settings]) {
+      void runSafely(() => refreshPageMode());
+    }
+  });
+}
 
 watchDomChanges();
 installShortNavigationGuard();
-refreshPageMode();
+void runSafely(() => refreshPageMode());
