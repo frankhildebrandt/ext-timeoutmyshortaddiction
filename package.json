@@ -1,0 +1,14 @@
+{
+  "name": "youtube-shorts-guardian",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Cross-browser extension skeleton to limit YouTube Shorts usage.",
+  "scripts": {
+    "build": "node scripts/build.mjs all",
+    "build:chrome": "node scripts/build.mjs chrome",
+    "build:firefox": "node scripts/build.mjs firefox"
+  },
+  "devDependencies": {
+    "web-ext": "^8.8.0"
+  }
+}

@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>YouTube Shorts Guardian Settings</title>
+    <link rel="stylesheet" href="styles.css">
+  </head>
+  <body>
+    <main class="page-shell">
+      <section class="card">
+        <h1>YouTube Shorts Guardian</h1>
+        <p class="muted">Configure your daily Shorts budget, creator whitelist and instant-hide mode.</p>
+
+        <form id="settings-form" class="stack-lg">
+          <label class="stack-sm">
+            <span>Daily limit in minutes</span>
+            <input id="dailyLimitMinutes" name="dailyLimitMinutes" type="number" min="0" step="1" required>
+          </label>
+
+          <label class="checkbox-row">
+            <input id="hideShortsImmediately" name="hideShortsImmediately" type="checkbox">
+            <span>Do-not-disturb mode: hide Shorts immediately unless the creator is whitelisted.</span>
+          </label>
+
+          <section class="stack-md">
+            <div>
+              <h2>Whitelisted creators</h2>
+              <p class="muted">Enter one YouTube creator per line. Supported values: <code>@handle</code>, channel URLs and channel IDs.</p>
+            </div>
+            <textarea id="whitelist" name="whitelist" rows="10" spellcheck="false" placeholder="@creator&#10;https://www.youtube.com/@anotherCreator"></textarea>
+          </section>
+
+          <div class="actions">
+            <button type="submit">Save settings</button>
+            <span id="save-status" class="muted" aria-live="polite"></span>
+          </div>
+        </form>
+      </section>
+    </main>
+
+    <script src="shared/constants.js"></script>
+    <script src="shared/storage.js"></script>
+    <script src="shared/youtube.js"></script>
+    <script src="options.js"></script>
+  </body>
+</html>

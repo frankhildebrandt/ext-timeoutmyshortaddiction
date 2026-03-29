@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>YouTube Shorts Guardian</title>
+    <link rel="stylesheet" href="styles.css">
+  </head>
+  <body class="popup-body">
+    <main class="card popup-card stack-md">
+      <div>
+        <h1>YouTube Shorts Guardian</h1>
+        <p class="muted">Your current Shorts usage snapshot.</p>
+      </div>
+
+      <div class="stats-grid">
+        <div>
+          <div class="stat-label">Used today</div>
+          <div id="usageMinutes" class="stat-value">0 min</div>
+        </div>
+        <div>
+          <div class="stat-label">Daily limit</div>
+          <div id="dailyLimit" class="stat-value">0 min</div>
+        </div>
+      </div>
+
+      <label class="checkbox-row">
+        <input id="popupDnd" type="checkbox">
+        <span>Hide Shorts immediately</span>
+      </label>
+
+      <div class="actions actions-stretch">
+        <button id="openOptions" type="button">Open settings</button>
+      </div>
+    </main>
+
+    <script src="shared/constants.js"></script>
+    <script src="shared/storage.js"></script>
+    <script src="popup.js"></script>
+  </body>
+</html>
