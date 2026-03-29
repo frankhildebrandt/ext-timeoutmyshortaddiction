@@ -7,6 +7,7 @@ let navigationGuardInstalled = false;
 let blockRefreshTimeout = null;
 let lastHomepageInteractionAt = 0;
 let lastInteractionSampleAt = 0;
+let visibilityEpoch = 0;
 
 function findClosestShortsContainer(node) {
   return node.closest(
@@ -278,10 +279,19 @@ function installShortNavigationGuard() {
 }
 
 async function applyShortsVisibility() {
+  const myEpoch = ++visibilityEpoch;
   const isShortsPage = isShortsUrl(location.href);
   if (isShortsPage) {
     const channelUrls = collectChannelUrls(document);
+    // Channel info not in DOM yet — MutationObserver will retry once it loads.
+    // Don't make a blocking decision with incomplete data.
+    if (!channelUrls.length) {
+      return;
+    }
     const policy = await getPolicy(channelUrls, true);
+    if (myEpoch !== visibilityEpoch) {
+      return;
+    }
     if (policy.blocked) {
       renderOverlay({
         mode: 'shorts-block',
@@ -303,6 +313,9 @@ async function applyShortsVisibility() {
   await Promise.all(
     candidates.map(async ({ container, link, channelUrls }) => {
       const policy = await getPolicy(channelUrls, false);
+      if (myEpoch !== visibilityEpoch) {
+        return;
+      }
       const target = container || link;
       if (!target) {
         return;
