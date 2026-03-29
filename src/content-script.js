@@ -1,8 +1,12 @@
 const runtimeApi = typeof browser !== 'undefined' ? browser : chrome;
 
 let heartbeatTimer = null;
+let doomscrollTimer = null;
 let mutationObserver = null;
 let navigationGuardInstalled = false;
+let blockRefreshTimeout = null;
+let lastHomepageInteractionAt = 0;
+let lastInteractionSampleAt = 0;
 
 function findClosestShortsContainer(node) {
   return node.closest(
@@ -56,8 +60,9 @@ function ensureOverlay() {
   overlay.id = 'ysg-block-overlay';
   overlay.innerHTML = `
     <div class="ysg-panel">
-      <h1>YouTube Shorts Guardian</h1>
-      <p id="ysg-block-message">Shorts are currently blocked.</p>
+      <h1 id="ysg-block-title">Doomscroll Protection</h1>
+      <p id="ysg-block-message">YouTube is currently blocked.</p>
+      <p id="ysg-block-detail" class="ysg-detail"></p>
       <div class="ysg-actions">
         <a href="/" class="ysg-button">Back to YouTube Home</a>
       </div>
@@ -98,6 +103,11 @@ function ensureOverlay() {
       line-height: 1.5;
     }
 
+    #ysg-block-overlay .ysg-detail {
+      margin-top: 12px;
+      color: #cbd5e1;
+    }
+
     #ysg-block-overlay .ysg-actions {
       margin-top: 20px;
     }
@@ -118,8 +128,37 @@ function ensureOverlay() {
   return overlay;
 }
 
-function removeOverlay() {
-  document.getElementById('ysg-block-overlay')?.remove();
+function renderOverlay({ mode, title, message, detail }) {
+  const overlay = ensureOverlay();
+  overlay.setAttribute('data-mode', mode);
+
+  const titleNode = overlay.querySelector('#ysg-block-title');
+  const messageNode = overlay.querySelector('#ysg-block-message');
+  const detailNode = overlay.querySelector('#ysg-block-detail');
+
+  if (titleNode) {
+    titleNode.textContent = title;
+  }
+
+  if (messageNode) {
+    messageNode.textContent = message;
+  }
+
+  if (detailNode) {
+    detailNode.textContent = detail || '';
+    detailNode.style.display = detail ? '' : 'none';
+  }
+}
+
+function removeOverlay(mode) {
+  const overlay = document.getElementById('ysg-block-overlay');
+  if (!overlay) {
+    return;
+  }
+
+  if (!mode || overlay.getAttribute('data-mode') === mode) {
+    overlay.remove();
+  }
 }
 
 async function getPolicy(channelUrls, isShortsPage) {
@@ -129,6 +168,47 @@ async function getPolicy(channelUrls, isShortsPage) {
     channelUrls,
     isShortsPage
   });
+}
+
+async function getYouTubeBlockState() {
+  return runtimeApi.runtime.sendMessage({
+    type: 'get-youtube-block-state',
+    url: location.href
+  });
+}
+
+function formatMinutesLabel(totalMs) {
+  return Math.max(1, Math.ceil((totalMs || 0) / 60000));
+}
+
+function scheduleBlockRefresh(expiresAt) {
+  if (blockRefreshTimeout) {
+    window.clearTimeout(blockRefreshTimeout);
+    blockRefreshTimeout = null;
+  }
+
+  if (!expiresAt) {
+    return;
+  }
+
+  const delay = Math.max(250, expiresAt - Date.now() + 250);
+  blockRefreshTimeout = window.setTimeout(() => {
+    void refreshProtectionState();
+  }, delay);
+}
+
+function showYouTubeBlockOverlay(blockState) {
+  const title = blockState.justBlocked ? 'Time is up.' : 'YouTube is taking a break.';
+  const message = blockState.inspirationalMessage || 'Step away from the feed for a bit.';
+  const detail = `YouTube stays locked for about ${formatMinutesLabel(blockState.remainingBlockMs)} more minute(s).`;
+
+  renderOverlay({
+    mode: 'youtube-block',
+    title,
+    message,
+    detail
+  });
+  scheduleBlockRefresh(blockState.blockExpiresAt);
 }
 
 function findShortLinkTarget(target) {
@@ -203,21 +283,22 @@ async function applyShortsVisibility() {
     const channelUrls = collectChannelUrls(document);
     const policy = await getPolicy(channelUrls, true);
     if (policy.blocked) {
-      const overlay = ensureOverlay();
-      const message = overlay.querySelector('#ysg-block-message');
-      if (message) {
-        message.textContent =
+      renderOverlay({
+        mode: 'shorts-block',
+        title: 'Shorts are blocked.',
+        message:
           policy.reason === 'dnd'
             ? 'Shorts are hidden immediately because DND mode is enabled.'
-            : 'Your daily Shorts limit has been reached. Whitelisted creators stay available.';
-      }
+            : 'Your daily Shorts limit has been reached. Whitelisted creators stay available.',
+        detail: ''
+      });
     } else {
-      removeOverlay();
+      removeOverlay('shorts-block');
     }
     return;
   }
 
-  removeOverlay();
+  removeOverlay('shorts-block');
   const candidates = collectShortCandidates();
   await Promise.all(
     candidates.map(async ({ container, link, channelUrls }) => {
@@ -236,6 +317,60 @@ async function applyShortsVisibility() {
       }
     })
   );
+}
+
+function updateHomepageInteraction() {
+  if (!isYouTubeHomepage(location.href) || document.hidden) {
+    return;
+  }
+
+  lastHomepageInteractionAt = Date.now();
+}
+
+async function syncDoomscrollState() {
+  const response = await runtimeApi.runtime.sendMessage({
+    type: 'doomscroll-heartbeat',
+    url: location.href,
+    isHomePage: isYouTubeHomepage(location.href),
+    pageVisible: !document.hidden,
+    lastInteractionAt: lastHomepageInteractionAt
+  });
+
+  if (response?.blocked) {
+    showYouTubeBlockOverlay(response);
+    return response;
+  }
+
+  removeOverlay('youtube-block');
+  scheduleBlockRefresh(0);
+  return response;
+}
+
+function startDoomscrollHeartbeat() {
+  stopDoomscrollHeartbeat();
+  doomscrollTimer = window.setInterval(() => {
+    void syncDoomscrollState();
+  }, DOOMSCROLL_HEARTBEAT_INTERVAL_MS);
+  void syncDoomscrollState();
+}
+
+function stopDoomscrollHeartbeat() {
+  if (doomscrollTimer) {
+    window.clearInterval(doomscrollTimer);
+    doomscrollTimer = null;
+  }
+}
+
+async function refreshProtectionState() {
+  const blockState = await getYouTubeBlockState();
+  if (blockState?.blocked) {
+    showYouTubeBlockOverlay(blockState);
+    return;
+  }
+
+  removeOverlay('youtube-block');
+  scheduleBlockRefresh(0);
+  await applyShortsVisibility();
 }
 
 async function sendHeartbeat() {
@@ -273,6 +408,11 @@ function stopHeartbeat() {
 function watchDomChanges() {
   mutationObserver?.disconnect();
   mutationObserver = new MutationObserver(() => {
+    const overlay = document.getElementById('ysg-block-overlay');
+    if (overlay?.getAttribute('data-mode') === 'youtube-block') {
+      return;
+    }
+
     void applyShortsVisibility();
   });
 
@@ -283,11 +423,23 @@ function watchDomChanges() {
 }
 
 function refreshPageMode() {
-  void applyShortsVisibility();
+  if (!isYouTubeHomepage(location.href)) {
+    lastHomepageInteractionAt = 0;
+    void syncDoomscrollState();
+  }
+
+  void refreshProtectionState();
+
   if (isShortsUrl(location.href)) {
     startHeartbeat();
   } else {
     stopHeartbeat();
+  }
+
+  if (isYouTubeHomepage(location.href) && !document.hidden) {
+    startDoomscrollHeartbeat();
+  } else {
+    stopDoomscrollHeartbeat();
   }
 }
 
@@ -303,11 +455,80 @@ window.addEventListener('popstate', () => {
 
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) {
+    lastHomepageInteractionAt = 0;
+    void syncDoomscrollState();
     stopHeartbeat();
+    stopDoomscrollHeartbeat();
     return;
   }
 
   refreshPageMode();
+});
+
+function handleHomepageInteraction() {
+  const now = Date.now();
+  if (now - lastInteractionSampleAt < 250) {
+    return;
+  }
+
+  lastInteractionSampleAt = now;
+  updateHomepageInteraction();
+}
+
+function isSearchInteractionTarget(target) {
+  if (!(target instanceof Element)) {
+    return false;
+  }
+
+  return Boolean(
+    target.closest(
+      [
+        'input#search',
+        'input[name="search_query"]',
+        'form#search-form',
+        'ytd-searchbox',
+        '#search-icon-legacy',
+        'button[aria-label*="Search"]'
+      ].join(',')
+    )
+  );
+}
+
+window.addEventListener('scroll', handleHomepageInteraction, { passive: true });
+window.addEventListener('wheel', handleHomepageInteraction, { passive: true });
+window.addEventListener('touchmove', handleHomepageInteraction, { passive: true });
+document.addEventListener('input', (event) => {
+  if (isSearchInteractionTarget(event.target)) {
+    handleHomepageInteraction();
+  }
+});
+document.addEventListener(
+  'submit',
+  (event) => {
+    if (isSearchInteractionTarget(event.target)) {
+      handleHomepageInteraction();
+    }
+  },
+  true
+);
+document.addEventListener(
+  'click',
+  (event) => {
+    if (isSearchInteractionTarget(event.target)) {
+      handleHomepageInteraction();
+    }
+  },
+  true
+);
+
+runtimeApi.storage.onChanged.addListener((changes, areaName) => {
+  if (areaName !== 'local') {
+    return;
+  }
+
+  if (changes[STORAGE_KEYS.doomscroll] || changes[STORAGE_KEYS.settings]) {
+    void refreshPageMode();
+  }
 });
 
 watchDomChanges();

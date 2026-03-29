@@ -63,3 +63,18 @@ function isShortsUrl(urlLike) {
     return String(urlLike || '').includes(SHORTS_PAGE_PATH);
   }
 }
+
+function isYouTubeHomepage(urlLike) {
+  try {
+    const url = new URL(urlLike, 'https://www.youtube.com');
+    return url.pathname === '/' || url.pathname === '';
+  } catch {
+    const value = String(urlLike || '').trim();
+    return (
+      value === '' ||
+      value === '/' ||
+      /^\/?(?:[?#].*)?$/.test(value) ||
+      /^https?:\/\/www\.youtube\.com\/?(?:[?#].*)?$/.test(value)
+    );
+  }
+}
