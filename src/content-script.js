@@ -8,6 +8,51 @@ let blockRefreshTimeout = null;
 let lastHomepageInteractionAt = 0;
 let lastInteractionSampleAt = 0;
 let visibilityEpoch = 0;
+let extensionContextValid = true;
+
+function isExpectedRuntimeDisconnect(error) {
+  const message = String(error?.message || error || '').toLowerCase();
+  return (
+    message.includes('extension context invalidated') ||
+    message.includes('context invalidated') ||
+    message.includes('receiving end does not exist') ||
+    message.includes('message port closed')
+  );
+}
+
+function invalidateExtensionContext() {
+  if (!extensionContextValid) {
+    return;
+  }
+
+  extensionContextValid = false;
+  stopHeartbeat();
+  stopDoomscrollHeartbeat();
+  mutationObserver?.disconnect();
+  mutationObserver = null;
+
+  if (blockRefreshTimeout) {
+    window.clearTimeout(blockRefreshTimeout);
+    blockRefreshTimeout = null;
+  }
+}
+
+async function sendRuntimeMessage(message) {
+  if (!extensionContextValid) {
+    return null;
+  }
+
+  try {
+    return await runtimeApi.runtime.sendMessage(message);
+  } catch (error) {
+    if (isExpectedRuntimeDisconnect(error)) {
+      invalidateExtensionContext();
+      return null;
+    }
+
+    throw error;
+  }
+}
 
 function findClosestShortsContainer(node) {
   return node.closest(
@@ -163,7 +208,7 @@ function removeOverlay(mode) {
 }
 
 async function getPolicy(channelUrls, isShortsPage) {
-  return runtimeApi.runtime.sendMessage({
+  return sendRuntimeMessage({
     type: 'get-policy',
     url: location.href,
     channelUrls,
@@ -172,7 +217,7 @@ async function getPolicy(channelUrls, isShortsPage) {
 }
 
 async function getYouTubeBlockState() {
-  return runtimeApi.runtime.sendMessage({
+  return sendRuntimeMessage({
     type: 'get-youtube-block-state',
     url: location.href
   });
@@ -266,6 +311,10 @@ function installShortNavigationGuard() {
         const container = findClosestShortsContainer(link);
         const channelUrls = collectChannelUrls(container || link.parentElement || document);
         const policy = await getPolicy(channelUrls, false);
+        if (!policy) {
+          return;
+        }
+
         if (policy.blocked) {
           await applyShortsVisibility();
           return;
@@ -279,6 +328,10 @@ function installShortNavigationGuard() {
 }
 
 async function applyShortsVisibility() {
+  if (!extensionContextValid) {
+    return;
+  }
+
   const myEpoch = ++visibilityEpoch;
   const isShortsPage = isShortsUrl(location.href);
   if (isShortsPage) {
@@ -289,7 +342,7 @@ async function applyShortsVisibility() {
       return;
     }
     const policy = await getPolicy(channelUrls, true);
-    if (myEpoch !== visibilityEpoch) {
+    if (!policy || myEpoch !== visibilityEpoch || !extensionContextValid) {
       return;
     }
     if (policy.blocked) {
@@ -313,7 +366,7 @@ async function applyShortsVisibility() {
   await Promise.all(
     candidates.map(async ({ container, link, channelUrls }) => {
       const policy = await getPolicy(channelUrls, false);
-      if (myEpoch !== visibilityEpoch) {
+      if (!policy || myEpoch !== visibilityEpoch || !extensionContextValid) {
         return;
       }
       const target = container || link;
@@ -341,13 +394,17 @@ function updateHomepageInteraction() {
 }
 
 async function syncDoomscrollState() {
-  const response = await runtimeApi.runtime.sendMessage({
+  const response = await sendRuntimeMessage({
     type: 'doomscroll-heartbeat',
     url: location.href,
     isHomePage: isYouTubeHomepage(location.href),
     pageVisible: !document.hidden,
     lastInteractionAt: lastHomepageInteractionAt
   });
+
+  if (!response) {
+    return null;
+  }
 
   if (response?.blocked) {
     showYouTubeBlockOverlay(response);
@@ -376,6 +433,10 @@ function stopDoomscrollHeartbeat() {
 
 async function refreshProtectionState() {
   const blockState = await getYouTubeBlockState();
+  if (!blockState) {
+    return;
+  }
+
   if (blockState?.blocked) {
     showYouTubeBlockOverlay(blockState);
     return;
@@ -391,12 +452,16 @@ async function sendHeartbeat() {
     return;
   }
 
-  const response = await runtimeApi.runtime.sendMessage({
+  const response = await sendRuntimeMessage({
     type: 'heartbeat',
     url: location.href,
     channelUrls: collectChannelUrls(document),
     isShortsPage: true
   });
+
+  if (!response) {
+    return;
+  }
 
   if (response?.blocked) {
     await applyShortsVisibility();
@@ -419,6 +484,10 @@ function stopHeartbeat() {
 }
 
 function watchDomChanges() {
+  if (!extensionContextValid) {
+    return;
+  }
+
   mutationObserver?.disconnect();
   mutationObserver = new MutationObserver(() => {
     const overlay = document.getElementById('ysg-block-overlay');
@@ -436,6 +505,10 @@ function watchDomChanges() {
 }
 
 function refreshPageMode() {
+  if (!extensionContextValid) {
+    return;
+  }
+
   if (!isYouTubeHomepage(location.href)) {
     lastHomepageInteractionAt = 0;
     void syncDoomscrollState();
@@ -535,6 +608,10 @@ document.addEventListener(
 );
 
 runtimeApi.storage.onChanged.addListener((changes, areaName) => {
+  if (!extensionContextValid) {
+    return;
+  }
+
   if (areaName !== 'local') {
     return;
   }
