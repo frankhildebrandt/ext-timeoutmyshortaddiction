@@ -3,14 +3,14 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>YouTube Shorts Guardian</title>
+    <title>Doomscroll Protection</title>
     <link rel="stylesheet" href="styles.css">
   </head>
   <body class="popup-body">
     <main class="card popup-card stack-md">
       <div>
-        <h1>YouTube Shorts Guardian</h1>
-        <p class="muted">Your current Shorts usage snapshot.</p>
+        <h1>Doomscroll Protection</h1>
+        <p class="muted">Shorts usage, homepage limit and current lock status.</p>
       </div>
 
       <div class="stats-grid">
@@ -22,7 +22,17 @@
           <div class="stat-label">Daily limit</div>
           <div id="dailyLimit" class="stat-value">0 min</div>
         </div>
+        <div>
+          <div class="stat-label">Homepage limit</div>
+          <div id="homepageLimit" class="stat-value">0 min</div>
+        </div>
+        <div>
+          <div class="stat-label">Block duration</div>
+          <div id="youtubeBlockDuration" class="stat-value">0 min</div>
+        </div>
       </div>
+
+      <p id="blockStatus" class="muted" aria-live="polite">YouTube is currently available.</p>
 
       <label class="checkbox-row">
         <input id="popupDnd" type="checkbox">

@@ -31,6 +31,8 @@ async function saveSettings(nextSettings) {
     ...DEFAULT_SETTINGS,
     ...nextSettings,
     dailyLimitMinutes: Math.max(0, Number(nextSettings.dailyLimitMinutes) || 0),
+    homepageSessionLimitMinutes: Math.max(0, Number(nextSettings.homepageSessionLimitMinutes) || 0),
+    youtubeBlockMinutes: Math.max(0, Number(nextSettings.youtubeBlockMinutes) || 0),
     whitelist: Array.from(new Set((nextSettings.whitelist || []).filter(Boolean)))
   };
 
@@ -64,6 +66,29 @@ async function saveUsage(nextUsage) {
   );
 
   return usage;
+}
+
+async function loadDoomscrollState() {
+  const result = await toPromise(getLocalStorageArea().get(STORAGE_KEYS.doomscroll));
+  return {
+    ...DEFAULT_DOOMSCROLL_STATE,
+    ...(result[STORAGE_KEYS.doomscroll] || {})
+  };
+}
+
+async function saveDoomscrollState(nextState) {
+  const state = {
+    ...DEFAULT_DOOMSCROLL_STATE,
+    ...nextState
+  };
+
+  await toPromise(
+    getLocalStorageArea().set({
+      [STORAGE_KEYS.doomscroll]: state
+    })
+  );
+
+  return state;
 }
 
 function getUsageDayKey(now = new Date()) {
@@ -110,4 +135,23 @@ function normalizeUsage(usage, now = new Date()) {
 
 function formatUsageMinutes(usageMs) {
   return Math.floor((usageMs || 0) / 60000);
+}
+
+function normalizeDoomscrollState(state, now = Date.now()) {
+  const nextState = {
+    ...DEFAULT_DOOMSCROLL_STATE,
+    ...state
+  };
+
+  if (nextState.blockExpiresAt > 0 && nextState.blockExpiresAt <= now) {
+    return {
+      ...nextState,
+      activeMs: 0,
+      blockedAt: 0,
+      blockExpiresAt: 0,
+      messageIndex: -1
+    };
+  }
+
+  return nextState;
 }

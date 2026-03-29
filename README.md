@@ -1,10 +1,13 @@
-# YouTube Shorts Guardian
+# Doomscroll Protection
 
-A cross-browser browser-extension skeleton for Chrome and Firefox that helps limit YouTube Shorts consumption.
+A cross-browser browser extension for Chrome and Firefox that limits YouTube Shorts and interrupts homepage doomscrolling.
 
 ## Features
 
 - Daily Shorts budget in minutes
+- Homepage doomscroll detection based on recent scroll/search activity
+- Full YouTube lockout for a configurable duration once the homepage streak limit is reached
+- One of 100 motivational lock messages during a timed block
 - Local browser storage for settings and usage
 - Daily reset at `05:00` local time
 - Whitelist for exempt YouTube creators

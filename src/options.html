@@ -3,19 +3,29 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>YouTube Shorts Guardian Settings</title>
+    <title>Doomscroll Protection Settings</title>
     <link rel="stylesheet" href="styles.css">
   </head>
   <body>
     <main class="page-shell">
       <section class="card">
-        <h1>YouTube Shorts Guardian</h1>
-        <p class="muted">Configure your daily Shorts budget, creator whitelist and instant-hide mode.</p>
+        <h1>Doomscroll Protection</h1>
+        <p class="muted">Configure Shorts limits, homepage doomscroll detection and timed YouTube lockouts.</p>
 
         <form id="settings-form" class="stack-lg">
           <label class="stack-sm">
-            <span>Daily limit in minutes</span>
+            <span>Daily Shorts limit in minutes</span>
             <input id="dailyLimitMinutes" name="dailyLimitMinutes" type="number" min="0" step="1" required>
+          </label>
+
+          <label class="stack-sm">
+            <span>Allowed active homepage time in minutes</span>
+            <input id="homepageSessionLimitMinutes" name="homepageSessionLimitMinutes" type="number" min="0" step="1" required>
+          </label>
+
+          <label class="stack-sm">
+            <span>YouTube lock duration in minutes</span>
+            <input id="youtubeBlockMinutes" name="youtubeBlockMinutes" type="number" min="1" step="1" required>
           </label>
 
           <label class="checkbox-row">

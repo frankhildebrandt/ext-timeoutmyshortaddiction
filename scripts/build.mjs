@@ -13,16 +13,16 @@ const targets = target === 'all' ? ['chrome', 'firefox'] : [target];
 
 const manifestBase = {
   manifest_version: 3,
-  name: 'YouTube Shorts Guardian',
+  name: 'Doomscroll Protection',
   version: '0.1.0',
-  description: 'Limit YouTube Shorts usage with a daily time budget, whitelist and DND mode.',
+  description: 'Limit YouTube Shorts and homepage doomscrolling with timed lockouts.',
   permissions: ['storage', 'alarms', 'tabs'],
   host_permissions: ['https://www.youtube.com/*'],
   background: {
     service_worker: 'background.js'
   },
   action: {
-    default_title: 'YouTube Shorts Guardian',
+    default_title: 'Doomscroll Protection',
     default_popup: 'popup.html'
   },
   options_page: 'options.html',
