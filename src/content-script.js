@@ -2,6 +2,7 @@ const runtimeApi = typeof browser !== 'undefined' ? browser : chrome;
 
 let heartbeatTimer = null;
 let mutationObserver = null;
+let navigationGuardInstalled = false;
 
 function findClosestShortsContainer(node) {
   return node.closest(
@@ -130,6 +131,72 @@ async function getPolicy(channelUrls, isShortsPage) {
   });
 }
 
+function findShortLinkTarget(target) {
+  if (!(target instanceof Element)) {
+    return null;
+  }
+
+  const link = target.closest('a[href*="/shorts/"]');
+  if (!link) {
+    return null;
+  }
+
+  const href = link.getAttribute('href') || link.href;
+  return isShortsUrl(href) ? link : null;
+}
+
+function openAllowedShort(link, event) {
+  const href = link.href || link.getAttribute('href');
+  if (!href) {
+    return;
+  }
+
+  if (event.metaKey || event.ctrlKey || event.button === 1) {
+    window.open(href, '_blank', 'noopener');
+    return;
+  }
+
+  if (event.shiftKey) {
+    window.open(href, '_blank');
+    return;
+  }
+
+  location.assign(href);
+}
+
+function installShortNavigationGuard() {
+  if (navigationGuardInstalled) {
+    return;
+  }
+
+  navigationGuardInstalled = true;
+  document.addEventListener(
+    'click',
+    (event) => {
+      const link = findShortLinkTarget(event.target);
+      if (!link) {
+        return;
+      }
+
+      event.preventDefault();
+      event.stopPropagation();
+
+      void (async () => {
+        const container = findClosestShortsContainer(link);
+        const channelUrls = collectChannelUrls(container || link.parentElement || document);
+        const policy = await getPolicy(channelUrls, false);
+        if (policy.blocked) {
+          await applyShortsVisibility();
+          return;
+        }
+
+        openAllowedShort(link, event);
+      })();
+    },
+    true
+  );
+}
+
 async function applyShortsVisibility() {
   const isShortsPage = isShortsUrl(location.href);
   if (isShortsPage) {
@@ -244,4 +311,5 @@ document.addEventListener('visibilitychange', () => {
 });
 
 watchDomChanges();
+installShortNavigationGuard();
 refreshPageMode();
