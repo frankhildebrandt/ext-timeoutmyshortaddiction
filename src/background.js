@@ -1,4 +1,6 @@
-importScripts('shared/constants.js', 'shared/storage.js', 'shared/youtube.js');
+if (typeof importScripts === 'function') {
+  importScripts('shared/constants.js', 'shared/storage.js', 'shared/youtube.js');
+}
 
 const api = typeof browser !== 'undefined' ? browser : chrome;
 const tabHeartbeats = new Map();

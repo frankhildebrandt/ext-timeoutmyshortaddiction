@@ -47,10 +47,17 @@ function createManifest(browser) {
 
   return {
     ...manifestBase,
+    background: {
+      scripts: ['shared/constants.js', 'shared/storage.js', 'shared/youtube.js', 'background.js']
+    },
     browser_specific_settings: {
       gecko: {
         id: 'youtube-shorts-guardian@example.local',
-        strict_min_version: '121.0'
+        strict_min_version: '140.0',
+        data_collection_permissions: {
+          required: ['none'],
+          optional: []
+        }
       }
     }
   };
