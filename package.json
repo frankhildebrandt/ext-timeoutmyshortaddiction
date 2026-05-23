@@ -9,6 +9,6 @@
     "build:firefox": "node scripts/build.mjs firefox"
   },
   "devDependencies": {
-    "web-ext": "^8.8.0"
+    "web-ext": "^10.2.0"
   }
 }
